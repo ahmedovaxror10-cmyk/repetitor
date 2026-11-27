@@ -829,17 +829,27 @@ a:hover {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   background: var(--surface);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-pill);
-  padding: 5px 13px;
+  padding: 6px 13px;
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-secondary);
   text-decoration: none;
   transition: all var(--trans-fast);
   box-shadow: var(--shadow-sm);
+}
+.chip svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--apple-blue);
+  transition: transform var(--trans-fast);
+}
+.chip:hover svg {
+  transform: scale(1.1);
 }
 .chip:hover {
   color: var(--apple-blue);
@@ -1124,7 +1134,26 @@ a:hover {
   border-radius: var(--radius-pill);
   padding: 3px 9px;
 }
-.star-icon { color: var(--accent-gold); font-size: 0.95rem; }
+.star-icon {
+  color: var(--accent-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.star-svg {
+  width: 13px;
+  height: 13px;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+.star-svg-lg {
+  width: 24px;
+  height: 24px;
+}
+.rating-large .star-svg {
+  width: 16px;
+  height: 16px;
+}
 .rating-val { color: var(--text-primary); }
 .rating-count { color: var(--text-muted); font-size: 0.74rem; font-weight: 500; }
 .no-rating { color: var(--text-tertiary); font-size: 0.74rem; font-weight: 500; }
@@ -1444,9 +1473,16 @@ a:hover {
   background: var(--apple-blue);
 }
 .clear-filters-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.82rem;
   color: var(--danger);
   font-weight: 500;
+}
+.clear-filters-link svg {
+  width: 13px;
+  height: 13px;
 }
 
 /* ==========================================================================
@@ -1760,7 +1796,12 @@ a:hover {
   font-weight: 500;
   color: var(--text-tertiary);
 }
-.metric-gold { color: var(--accent-gold); }
+.metric-gold {
+  color: var(--accent-gold);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .metric-desc {
   font-size: 0.74rem;
   color: var(--text-tertiary);
@@ -2012,12 +2053,17 @@ a:hover {
 
 .star-rating-pill {
   display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px 8px;
   background: var(--accent-gold-tint);
   color: #b45309;
   border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: 0.78rem;
+}
+[data-theme="dark"] .star-rating-pill {
+  color: var(--accent-gold);
 }
 .font-tabular {
   font-variant-numeric: tabular-nums;

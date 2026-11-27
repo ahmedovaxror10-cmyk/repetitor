@@ -158,7 +158,7 @@
               <td class="font-tabular text-muted">#{{ s.id }}</td>
               <td class="font-semibold">{{ s.muallif }}</td>
               <td><a href="/repetitor/{{ s.tutor_id }}" class="link-bold">{{ s.repetitor }}</a></td>
-              <td><span class="star-rating-pill">★ {{ s.baho }}</span></td>
+              <td><span class="star-rating-pill"><svg class="star-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> {{ s.baho }}</span></td>
               <td class="text-secondary font-sm max-w-text">{{ s.matn or '—' }}</td>
               <td class="text-right">
                 <form method="post" action="/admin/sharh-ochir/{{ s.id }}" onsubmit="return confirm('Bu sharhni o\'chirishni tasdiqlaysizmi?')" class="inline-form">

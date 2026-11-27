@@ -84,12 +84,15 @@
         if (tRect.width === 0) return;
 
         var offsetX = tRect.left - cRect.left + container.scrollLeft;
+        var offsetY = tRect.top - cRect.top;
 
         if (immediate) {
           indicator.style.transition = "none";
         }
         indicator.style.width = tRect.width + "px";
-        indicator.style.transform = "translate3d(" + offsetX + "px, 0, 0)";
+        indicator.style.height = tRect.height + "px";
+        indicator.style.top = "0";
+        indicator.style.transform = "translate3d(" + offsetX + "px, " + offsetY + "px, 0)";
         indicator.style.opacity = "1";
 
         if (immediate) {

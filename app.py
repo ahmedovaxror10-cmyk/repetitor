@@ -20,7 +20,9 @@ app.secret_key = os.environ.get("SECRET_KEY", "faqat-sinov-uchun-kalit-2026-repe
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = os.environ.get("PRODUCTION") == "1"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.environ.get("PRODUCTION") == "1" or os.environ.get("VERCEL") == "1"
+)
 
 BLOB_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN")
 if not BLOB_TOKEN:
@@ -38,6 +40,11 @@ if not BLOB_TOKEN:
 if os.environ.get("VERCEL"):
     DB = "/tmp/repetitor.db"
     src_db = os.path.join(BASE, "repetitor.db")
+    if not os.path.exists(DB) and os.path.exists(src_db):
+        try:
+            shutil.copy2(src_db, DB)
+        except Exception:
+            pass
     UPLOAD = "/tmp/uploads"
     os.makedirs(UPLOAD, exist_ok=True)
     src_uploads = os.path.join(BASE, "static", "uploads")
@@ -60,43 +67,63 @@ _last_blob_url = None
 _last_sync_check = 0
 
 
+def _is_db_blob(b):
+    p = b.get("pathname", "")
+    return p == "data/repetitor.db" or (p.startswith("data/repetitor-") and p.endswith(".db"))
+
+
+def _blob_sort_key(b):
+    return (b.get("uploadedAt", ""), b.get("pathname", ""))
+
+
 def sync_db_from_blob(force=False):
     global _last_blob_url, _last_sync_check
     if not BLOB_TOKEN:
         return
     now = time.time()
-    if not force and os.path.exists(DB) and (now - _last_sync_check < 2):
+    if not force and _last_blob_url and os.path.exists(DB) and (now - _last_sync_check < 1.5):
         return
-    _last_sync_check = now
 
     try:
         req = urllib.request.Request(
             "https://blob.vercel-storage.com?prefix=data/repetitor",
             headers={"Authorization": f"Bearer {BLOB_TOKEN}", "x-api-version": "7"},
         )
-        with urllib.request.urlopen(req, timeout=4) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode())
             blobs = data.get("blobs", [])
-            db_blobs = [b for b in blobs if b.get("pathname") == "data/repetitor.db"]
+            db_blobs = [b for b in blobs if _is_db_blob(b)]
+            _last_sync_check = time.time()
             if db_blobs:
-                db_blobs.sort(key=lambda b: b.get("uploadedAt", ""), reverse=True)
+                db_blobs.sort(key=_blob_sort_key, reverse=True)
                 newest = db_blobs[0]
                 if newest["url"] != _last_blob_url or not os.path.exists(DB):
                     req_dl = urllib.request.Request(newest["url"], headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(req_dl, timeout=5) as dl_resp:
+                    with urllib.request.urlopen(req_dl, timeout=8) as dl_resp:
                         content = dl_resp.read()
-                        with open(DB, "wb") as f:
+                        tmp_db = DB + ".tmp"
+                        with open(tmp_db, "wb") as f:
                             f.write(content)
+                        os.replace(tmp_db, DB)
+                        for suffix in ("-wal", "-shm"):
+                            if os.path.exists(DB + suffix):
+                                try:
+                                    os.remove(DB + suffix)
+                                except Exception:
+                                    pass
                         _last_blob_url = newest["url"]
+                    init_db()
             elif not os.path.exists(DB) and os.path.exists(src_db):
                 shutil.copy2(src_db, DB)
+                sync_db_to_blob()
+            elif os.path.exists(DB):
                 sync_db_to_blob()
     except Exception as e:
         print("sync_db_from_blob error:", e)
 
 
 def sync_db_to_blob():
-    global _last_blob_url
+    global _last_blob_url, _last_sync_check
     if not BLOB_TOKEN:
         return
     try:
@@ -104,15 +131,31 @@ def sync_db_to_blob():
             return
         with open(DB, "rb") as f:
             data = f.read()
-        req = urllib.request.Request(
-            "https://blob.vercel-storage.com/data/repetitor.db",
-            data=data,
-            headers={"Authorization": f"Bearer {BLOB_TOKEN}", "x-api-version": "7"},
-            method="PUT",
-        )
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            res = json.loads(resp.read().decode())
-            _last_blob_url = res.get("url")
+        ts_ms = int(time.time() * 1000)
+        blob_path = f"data/repetitor-{ts_ms}.db"
+        last_err = None
+        for _ in range(2):
+            try:
+                req = urllib.request.Request(
+                    f"https://blob.vercel-storage.com/{blob_path}",
+                    data=data,
+                    headers={
+                        "Authorization": f"Bearer {BLOB_TOKEN}",
+                        "x-api-version": "7",
+                        "x-add-random-suffix": "0",
+                    },
+                    method="PUT",
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    res = json.loads(resp.read().decode())
+                    _last_blob_url = res.get("url")
+                    _last_sync_check = time.time()
+                    last_err = None
+                    break
+            except Exception as exc:
+                last_err = exc
+        if last_err is not None:
+            raise last_err
 
         # Clean up older blobs if list grows
         try:
@@ -120,19 +163,24 @@ def sync_db_to_blob():
                 "https://blob.vercel-storage.com?prefix=data/repetitor",
                 headers={"Authorization": f"Bearer {BLOB_TOKEN}", "x-api-version": "7"},
             )
-            with urllib.request.urlopen(req_l, timeout=4) as l_resp:
+            with urllib.request.urlopen(req_l, timeout=5) as l_resp:
                 blobs = json.loads(l_resp.read().decode()).get("blobs", [])
-                db_blobs = [b for b in blobs if b.get("pathname") == "data/repetitor.db"]
+                db_blobs = [b for b in blobs if _is_db_blob(b)]
                 if len(db_blobs) > 2:
-                    db_blobs.sort(key=lambda b: b.get("uploadedAt", ""), reverse=True)
-                    old_urls = [b["url"] for b in db_blobs[2:]]
-                    req_del = urllib.request.Request(
-                        "https://blob.vercel-storage.com/delete",
-                        data=json.dumps({"urls": old_urls}).encode("utf-8"),
-                        headers={"Authorization": f"Bearer {BLOB_TOKEN}", "x-api-version": "7", "Content-Type": "application/json"},
-                        method="POST",
-                    )
-                    urllib.request.urlopen(req_del, timeout=4)
+                    db_blobs.sort(key=_blob_sort_key, reverse=True)
+                    old_urls = [b["url"] for b in db_blobs[2:] if b["url"] != _last_blob_url]
+                    if old_urls:
+                        req_del = urllib.request.Request(
+                            "https://blob.vercel-storage.com/delete",
+                            data=json.dumps({"urls": old_urls}).encode("utf-8"),
+                            headers={
+                                "Authorization": f"Bearer {BLOB_TOKEN}",
+                                "x-api-version": "7",
+                                "Content-Type": "application/json",
+                            },
+                            method="POST",
+                        )
+                        urllib.request.urlopen(req_del, timeout=5)
         except Exception:
             pass
     except Exception as e:
@@ -160,7 +208,7 @@ def sync_upload_to_blob(local_path, filename):
 def har_bir_sorov_boshi():
     if not request.path.startswith("/static/"):
         if os.environ.get("VERCEL"):
-            sync_db_from_blob()
+            sync_db_from_blob(force=(request.method == "POST"))
 
 
 @app.route("/static/uploads/<path:filename>")
@@ -221,13 +269,19 @@ TR = {
     "kirish": ("Kirish", "Войти", "Log in"),
     "royxat": ("Ro'yxatdan o'tish", "Регистрация", "Sign up"),
     "som": ("so'm", "сум", "UZS"),
-    "soat": ("1 soat", "1 час", "1 hour"),
+    "soat": ("1 oy", "1 месяц", "1 month"),
+    "oy_uchun": ("1 oy uchun", "за 1 месяц", "per month"),
     "tahrirlash": ("Tahrirlash", "Редактировать", "Edit"),
     "ochirish": ("O'chirish", "Удалить", "Delete"),
     "elon_ochirilsinmi": (
         "Bu e'lon o'chirilsinmi?",
         "Удалить это объявление?",
         "Delete this listing?",
+    ),
+    "elon_ochirildi": (
+        "E'lon muvaffaqiyatli o'chirildi.",
+        "Объявление успешно удалено.",
+        "Listing deleted successfully.",
     ),
     "sharh_ochirilsinmi": (
         "Sharh o'chirilsinmi?",
@@ -324,9 +378,9 @@ TR = {
     "ph_fan": ("Fan", "Предмет", "Subject"),
     "ph_shahar": ("Shahar", "Город", "City"),
     "ph_narx": (
-        "Soatiga narx, masalan 80000",
-        "Цена за час, например 80000",
-        "Price per hour, e.g. 80000",
+        "Oylik narx, masalan 500000",
+        "Цена за месяц, например 500000",
+        "Monthly price, e.g. 500000",
     ),
     "ph_tel": ("Telefon: 90 123 45 67", "Телефон: 90 123 45 67", "Phone: 90 123 45 67"),
     "ph_tg": (
@@ -428,9 +482,9 @@ TR = {
     "korish_n": ("{n} marta ko'rilgan", "Просмотров: {n}", "{n} views"),
     "jami_korish": ("Jami ko'rishlar", "Всего просмотров", "Total views"),
     "narx_xato": (
-        "Narxni raqam bilan yozing (10 000 dan 5 000 000 gacha)",
-        "Укажите цену цифрами (от 10 000 до 5 000 000)",
-        "Enter the price as a number (from 10 000 to 5 000 000)",
+        "Narxni raqam bilan yozing (10 000 dan 20 000 000 gacha)",
+        "Укажите цену цифрами (от 10 000 до 20 000 000)",
+        "Enter the price as a number (from 10 000 to 20 000 000)",
     ),
     "telefon_xato": (
         "Telefon raqamni to'g'ri yozing, masalan: 90 123 45 67",
@@ -671,7 +725,7 @@ def narx_olish(matn):
         n = int(str(matn).replace(" ", ""))
     except (ValueError, AttributeError):
         return None
-    if n < 10000 or n > 5000000:
+    if n < 10000 or n > 20000000:
         return None
     return n
 
@@ -810,9 +864,10 @@ def javob_qayta_ishlash(resp):
             html = resp.get_data(as_text=True)
             belgi = '<input type="hidden" name="csrf" value="%s">' % csrf_token()
             html = re.sub(
-                r'(<form\s+method="post"[^>]*>)',
+                r'(<form\b[^>]*\bmethod=["\']post["\'][^>]*>)(?!\s*<input[^>]*name=["\']csrf["\'])',
                 lambda m: m.group(1) + belgi,
                 html,
+                flags=re.IGNORECASE,
             )
             resp.set_data(html)
     elif request.path.startswith("/static/"):
@@ -1024,18 +1079,18 @@ def qosh():
 
     if request.method == "GET":
         return render_template("qosh.html", xato="")
-    ism = request.form["ism"].strip()
-    fan = request.form["fan"].strip()
-    shahar = request.form["shahar"].strip()
+    ism = request.form.get("ism", "").strip()
+    fan = request.form.get("fan", "").strip()
+    shahar = request.form.get("shahar", "").strip()
     tavsif = tavsif_olish(request.form.get("tavsif", ""))
     bepul = 1 if request.form.get("bepul") else 0
     xato = maydon_xato(ism, fan, shahar)
     if xato:
         return render_template("qosh.html", xato=xato)
-    narx = narx_olish(request.form["narx"])
+    narx = narx_olish(request.form.get("narx", ""))
     if narx is None:
         return render_template("qosh.html", xato=tr("narx_xato"))
-    telefon = telefon_olish(request.form["telefon"])
+    telefon = telefon_olish(request.form.get("telefon", ""))
     if telefon is None:
         return render_template("qosh.html", xato=tr("telefon_xato"))
     telegram = telegram_olish(request.form.get("telegram", ""))
@@ -1063,9 +1118,9 @@ def qosh():
 def royxat():
     if request.method == "GET":
         return render_template("royxat.html", xato="")
-    ism = request.form["ism"].strip()
-    login = request.form["login"].strip().lower()
-    parol = request.form["parol"]
+    ism = request.form.get("ism", "").strip()
+    login = request.form.get("login", "").strip().lower()
+    parol = request.form.get("parol", "")
     maxfiy_savol = request.form.get("maxfiy_savol", "").strip()[:100]
     maxfiy_javob = request.form.get("maxfiy_javob", "").strip()[:100]
     telefon = request.form.get("telefon", "").strip()[:30]
@@ -1163,11 +1218,11 @@ def tiklash():
         if check_password_hash(u["maxfiy_javob_hash"], javob.lower()):
             tasdiqlandi = True
 
-    # 2. Foydalanuvchi telefon raqami tekshiruvi
+    # 2. Foydalanuvchi telefon raqami tekshiruvi (kamida 7 ta raqam)
     if not tasdiqlandi and u["telefon"] and javob:
         toza_javob = re.sub(r"\D", "", javob)
         toza_tel = re.sub(r"\D", "", u["telefon"])
-        if toza_javob and toza_tel and (toza_javob in toza_tel or toza_tel in toza_javob):
+        if len(toza_javob) >= 7 and toza_tel and toza_tel.endswith(toza_javob):
             tasdiqlandi = True
 
     # 3. Foydalanuvchining to'liq ismi tekshiruvi
@@ -1177,9 +1232,10 @@ def tiklash():
 
     # 4. Foydalanuvchiga tegishli repetitor e'lonidagi telefon yoki telegram
     if not tasdiqlandi and javob:
+        toza_javob = re.sub(r"\D", "", javob)
         tutors = con.execute("SELECT telefon, telegram FROM tutors WHERE user_id = ?", (u["id"],)).fetchall()
         for tut in tutors:
-            if tut["telefon"] and re.sub(r"\D", "", javob) and re.sub(r"\D", "", javob) in re.sub(r"\D", "", tut["telefon"]):
+            if tut["telefon"] and len(toza_javob) >= 7 and re.sub(r"\D", "", tut["telefon"]).endswith(toza_javob):
                 tasdiqlandi = True
                 break
             if tut["telegram"] and javob.lstrip("@").lower() == tut["telegram"].lstrip("@").lower():
@@ -1254,8 +1310,8 @@ def tiklash():
 def kirish():
     if request.method == "GET":
         return render_template("kirish.html", xato="")
-    login = request.form["login"].strip().lower()[:50]
-    parol = request.form["parol"][:200]
+    login = request.form.get("login", "").strip().lower()[:50]
+    parol = request.form.get("parol", "")[:200]
     con = db()
     if urinish_soni(con, login) >= URINISH_LIMIT:
         con.commit()
@@ -1309,7 +1365,12 @@ def kabinet():
         "korish": sum((t["korishlar"] or 0) for t in tutors),
     }
     return render_template(
-        "kabinet.html", tutors=tutors, stat=stat, yozgan=yozgan, limit=MAX_ELON
+        "kabinet.html",
+        tutors=tutors,
+        stat=stat,
+        yozgan=yozgan,
+        limit=MAX_ELON,
+        xabar=request.args.get("xabar", ""),
     )
 
 
@@ -1330,20 +1391,20 @@ def tahrir(tid):
     if request.method == "GET":
         con.close()
         return render_template("tahrir.html", t=t, xato="")
-    ism = request.form["ism"].strip()
-    fan = request.form["fan"].strip()
-    shahar = request.form["shahar"].strip()
+    ism = request.form.get("ism", "").strip()
+    fan = request.form.get("fan", "").strip()
+    shahar = request.form.get("shahar", "").strip()
     tavsif = tavsif_olish(request.form.get("tavsif", ""))
     bepul = 1 if request.form.get("bepul") else 0
     xato = maydon_xato(ism, fan, shahar)
     if xato:
         con.close()
         return render_template("tahrir.html", t=t, xato=xato)
-    narx = narx_olish(request.form["narx"])
+    narx = narx_olish(request.form.get("narx", ""))
     if narx is None:
         con.close()
         return render_template("tahrir.html", t=t, xato=tr("narx_xato"))
-    telefon = telefon_olish(request.form["telefon"])
+    telefon = telefon_olish(request.form.get("telefon", ""))
     if telefon is None:
         con.close()
         return render_template("tahrir.html", t=t, xato=tr("telefon_xato"))
@@ -1394,7 +1455,7 @@ def ochir(tid):
         con.commit()
     con.close()
     sync_db_to_blob()
-    return redirect("/kabinet")
+    return redirect("/kabinet?xabar=elon_ochirildi")
 
 
 @app.route("/admin")

@@ -16,6 +16,18 @@
     {% endif %}
   </div>
 
+  {% if xabar == 'parol_yangilandi' %}
+    <div class="alert-success">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      <span>{{ tr('t_muvaffaqiyat') }}</span>
+    </div>
+  {% elif xabar == 'elon_ochirildi' %}
+    <div class="alert-success">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      <span>{{ tr('elon_ochirildi') if tr('elon_ochirildi') != 'elon_ochirildi' else "E'lon muvaffaqiyatli o'chirildi." }}</span>
+    </div>
+  {% endif %}
+
   <!-- APPLE-STYLE METRIC TILES -->
   <div class="metrics-grid">
     <div class="metric-card">

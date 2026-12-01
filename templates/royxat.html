@@ -19,12 +19,12 @@
     <form method="post" class="auth-form">
       <div class="form-group">
         <label class="form-label" for="ism">{{ tr('ph_ism') }}</label>
-        <input id="ism" name="ism" class="input-standard" placeholder="{{ tr('ph_ism') }}" maxlength="60" required autocomplete="name">
+        <input id="ism" name="ism" value="{{ request.form.get('ism', '') }}" class="input-standard" placeholder="{{ tr('ph_ism') }}" maxlength="60" required autocomplete="name">
       </div>
 
       <div class="form-group">
         <label class="form-label" for="r_login">{{ tr('ph_login') }}</label>
-        <input id="r_login" name="login" class="input-standard" placeholder="{{ tr('ph_login_royxat') }}" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" required autocomplete="username">
+        <input id="r_login" name="login" value="{{ request.form.get('login', '') }}" class="input-standard" placeholder="{{ tr('ph_login_royxat') }}" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" required autocomplete="username">
       </div>
 
       <div class="form-group">
@@ -34,7 +34,7 @@
 
       <div class="form-group">
         <label class="form-label" for="telefon">Telefon raqam <span class="text-subtle-hint">(ixtiyoriy, parolni tiklash uchun)</span></label>
-        <input id="telefon" name="telefon" type="tel" class="input-standard" placeholder="+998 90 123 45 67" maxlength="30" autocomplete="tel">
+        <input id="telefon" name="telefon" value="{{ request.form.get('telefon', '') }}" type="tel" class="input-standard" placeholder="+998 90 123 45 67" maxlength="30" autocomplete="tel">
       </div>
 
       <button type="submit" class="btn-primary btn-block">{{ tr('royxat') }}</button>

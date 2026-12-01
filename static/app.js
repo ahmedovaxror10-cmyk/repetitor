@@ -252,6 +252,23 @@
   }
 
   /* --------------------------------------------------------------------------
+     5. FILE UPLOAD PREVIEW
+     -------------------------------------------------------------------------- */
+  function initFileInputs() {
+    var inputs = document.querySelectorAll(".file-input-native");
+    inputs.forEach(function (input) {
+      var box = input.closest(".file-upload-box");
+      var prompt = box ? box.querySelector(".file-prompt") : null;
+      if (!prompt) return;
+      input.addEventListener("change", function () {
+        if (input.files && input.files.length > 0) {
+          prompt.textContent = input.files[0].name;
+        }
+      });
+    });
+  }
+
+  /* --------------------------------------------------------------------------
      BOOT
      -------------------------------------------------------------------------- */
   document.addEventListener("DOMContentLoaded", function () {
@@ -259,5 +276,6 @@
     initAllIndicators();
     initScrollParallax();
     initScrollReveal();
+    initFileInputs();
   });
 })();

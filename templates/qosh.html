@@ -15,10 +15,10 @@
 
     {% if limit_yetdi %}
       <div style="text-align: center; padding: 2.5rem 1rem;">
-        <div style="width: 56px; height: 56px; margin: 0 auto 1.25rem; background: var(--surface-secondary, rgba(0,0,0,0.04)); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--accent);">
+        <div style="width: 56px; height: 56px; margin: 0 auto 1.25rem; background: var(--apple-blue-tint); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--apple-blue);">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         </div>
-        <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text);">E'lonlar chegarasi to'lgan</h3>
+        <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">E'lonlar chegarasi to'lgan</h3>
         <p style="color: var(--text-muted); font-size: 0.95rem; max-width: 460px; margin: 0 auto 1.75rem; line-height: 1.5;">
           Sizda allaqachon faol kurs e'loni mavjud. Platformada har bir foydalanuvchiga 1 ta kurs e'loni joylashtirish belgilangan.
         </p>
@@ -35,42 +35,42 @@
       <div class="form-grid-2">
         <div class="form-group">
           <label class="form-label" for="ism">{{ tr('ph_ism') }} <span class="req">*</span></label>
-          <input id="ism" name="ism" value="{{ user }}" class="input-standard" placeholder="{{ tr('ph_ism') }}" required>
+          <input id="ism" name="ism" value="{{ request.form.get('ism', user) }}" class="input-standard" placeholder="{{ tr('ph_ism') }}" required>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="fan">{{ tr('ph_fan') }} <span class="req">*</span></label>
-          <input id="fan" name="fan" class="input-standard" placeholder="{{ tr('ph_fan') }}" required>
+          <input id="fan" name="fan" value="{{ request.form.get('fan', '') }}" class="input-standard" placeholder="{{ tr('ph_fan') }}" required>
         </div>
       </div>
 
       <div class="form-grid-2">
         <div class="form-group">
           <label class="form-label" for="shahar">{{ tr('ph_shahar') }} <span class="req">*</span></label>
-          <input id="shahar" name="shahar" class="input-standard" placeholder="{{ tr('ph_shahar') }}" required>
+          <input id="shahar" name="shahar" value="{{ request.form.get('shahar', '') }}" class="input-standard" placeholder="{{ tr('ph_shahar') }}" required>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="narx">{{ tr('ph_narx') }} <span class="req">*</span></label>
-          <input id="narx" name="narx" class="input-standard" placeholder="80000" required>
+          <input id="narx" name="narx" value="{{ request.form.get('narx', '') }}" class="input-standard" placeholder="500000" required>
         </div>
       </div>
 
       <div class="form-grid-2">
         <div class="form-group">
           <label class="form-label" for="telefon">{{ tr('ph_tel') }} <span class="req">*</span></label>
-          <input id="telefon" name="telefon" class="input-standard" placeholder="90 123 45 67" required>
+          <input id="telefon" name="telefon" value="{{ request.form.get('telefon', '') }}" class="input-standard" placeholder="90 123 45 67" required>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="telegram">{{ tr('ph_tg') }}</label>
-          <input id="telegram" name="telegram" class="input-standard" placeholder="@username">
+          <input id="telegram" name="telegram" value="{{ request.form.get('telegram', '') }}" class="input-standard" placeholder="@username">
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="tavsif">{{ tr('ph_tavsif_qosh') }}</label>
-        <textarea id="tavsif" name="tavsif" rows="4" maxlength="600" class="input-standard" placeholder="{{ tr('ph_tavsif_qosh') }}"></textarea>
+        <textarea id="tavsif" name="tavsif" rows="4" maxlength="600" class="input-standard" placeholder="{{ tr('ph_tavsif_qosh') }}">{{ request.form.get('tavsif', '') }}</textarea>
       </div>
 
       <!-- FREE LESSON TOGGLE -->
